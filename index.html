@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>Spy Word Game — Full screen</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{
+      --bg: #f6fbff;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --accent: #4f46e5;
+      --accent-2: #10b981;
+      --danger: #ef4444;
+      --card-shadow: 0 6px 20px rgba(16,24,40,0.06);
+      --radius: 12px;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    html,body{height:100%;margin:0}
+    body{
+      background: linear-gradient(180deg, #f6fbff 0%, #ffffff 100%);
+      color: #0f172a;
+      padding:28px;
+      display:flex;
+      justify-content:center;
+    }
+
+    .app { width:100%; max-width:980px; }
+
+    header{ display:flex; gap:12px; align-items:center; margin-bottom:18px; }
+    .logo{ width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800 }
+    h1{ margin:0; font-size:20px }
+    p.lead{ margin:0; color:var(--muted); font-size:13px }
+
+    .card{
+      background:var(--panel);
+      border-radius:12px;
+      padding:18px;
+      box-shadow: var(--card-shadow);
+      border:1px solid rgba(15,23,42,0.04);
+      box-sizing:border-box;
+    }
+
+    /* full-width layout -- no sidebar */
+    .container{
+      display:block;
+      width:100%;
+    }
+
+    /* inputs */
+    .input, textarea.input {
+      width:100%;
+      box-sizing: border-box;            /* important so padding doesn't increase outer width */
+      padding:12px 14px;
+      border-radius:10px;
+      border:1px solid rgba(15,23,42,0.06);
+      background:linear-gradient(180deg,#fff,#fbfdff);
+      font-size:14px;
+      color:inherit;
+      resize: vertical;                  /* allow vertical resize */
+      max-height: 40vh;                  /* prevent textarea from growing too tall */
+      min-height: 80px;
+      overflow:auto;                     /* show internal scrollbar if contents exceed max-height */
+    }
+    input[type="number"]{ width:110px; padding:10px; }
+
+    .controls{ display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
+    .btn{ padding:10px 14px; border-radius:10px; border:none; cursor:pointer; font-weight:700; background:linear-gradient(180deg,var(--accent),#7c3aed); color:white; box-shadow:0 8px 18px rgba(79,70,229,0.12); }
+    .btn.secondary{ background:transparent; color:var(--accent); border:1px solid rgba(79,70,229,0.08); box-shadow:none; }
+    .btn.ghost{ background:transparent; color:var(--muted); border:1px dashed rgba(15,23,42,0.06); box-shadow:none; }
+    .btn.danger{ background:linear-gradient(180deg,#ff7b7b,var(--danger)); color:white; }
+
+    .small{ font-size:13px; color:var(--muted); }
+
+    /* screens */
+    .screen{ display:none; }
+    .screen.active{ display:block; }
+
+    /* play UI */
+    .play-card{ display:flex; flex-direction:column; gap:12px; align-items:stretch; }
+    .player-box{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-radius:10px; background:#fbfdff; border:1px solid rgba(15,23,42,0.03) }
+    .player-name{ font-weight:800; font-size:18px; color:#0b1220; }
+    .word-box{ margin-top:6px; padding:22px; border-radius:10px; background:linear-gradient(180deg,#fff,#fbfdff); border:1px solid rgba(15,23,42,0.03); text-align:center; min-height:110px; display:flex; align-items:center; justify-content:center; }
+    .word-text{ font-weight:800; font-size:28px; color:#0b1220; opacity:0; transform:translateY(6px); transition:all .18s ease; }
+    .word-text.revealed{ opacity:1; transform:translateY(0); }
+    .spy{ color: var(--danger); font-weight:900; }
+
+    /* word list -> grid 3 columns */
+    .word-list{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr); /* 3 columns */
+      gap: 10px;
+      padding:12px;
+      border-radius:10px;
+      background:linear-gradient(180deg,#fff,#fbfdff);
+      border:1px solid rgba(15,23,42,0.03);
+      max-height:50vh;
+      overflow:auto;
+      align-items: start;
+    }
+    .word-list span{
+      display:block;
+      padding:10px 12px;
+      border-radius:8px;
+      background:rgba(79,70,229,0.04);
+      color:#123;
+      font-weight:700;
+      text-align:center;
+      word-break:break-word;
+    }
+    .word-list span.played{
+      text-decoration:line-through;
+      opacity:0.6;
+      background:transparent;
+      color:var(--muted);
+    }
+
+    /* responsive: 2 columns under 800px, 1 column under 480px */
+    @media (max-width:800px){
+      .word-list{ grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width:480px){
+      .word-list{ grid-template-columns: repeat(1, 1fr); }
+    }
+
+    /* responsive */
+    @media (max-width:640px){
+      body{ padding:16px }
+      .input, textarea.input{ max-height: 50vh; min-height: 80px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header style="display:flex; gap:12px; align-items:center;">
+      <div class="logo">SPY</div>
+      <div>
+        <h1>Spy Word Game — Quang Nguyễn</h1>
+      </div>
+    </header>
+
+    <div class="container">
+      <!-- SETUP SCREEN -->
+      <div id="screen-setup" class="screen card active">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <div style="font-weight:700">1. Nhập danh sách từ</div>
+            <div class="small">Mỗi từ / cụm từ 1 dòng</div>
+          </div>
+          <div class="small">Số từ: <span id="countWords">0</span></div>
+        </div>
+
+        <textarea id="wordInput" class="input" rows="6" placeholder="ví dụ: táo\ncam\nmango\n..."></textarea>
+
+        <hr style="margin:14px 0;border:0;border-top:1px solid rgba(15,23,42,0.04)">
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <div style="font-weight:700">2. Người chơi</div>
+            <div class="small">Mỗi người 1 dòng</div>
+          </div>
+          <div class="small">Số người: <span id="countPlayers">0</span></div>
+        </div>
+
+        <textarea id="players" class="input" rows="4" placeholder="Người 1\nNgười 2\nNgười 3"></textarea>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+          <div>
+            <div class="small">Số gián điệp</div>
+            <input id="spyCount" type="number" value="1" min="1" />
+          </div>
+          <div style="flex:1"></div>
+          <div style="text-align:right">
+            <div class="small">Trạng thái</div>
+            <div id="statusSmall" class="small" style="color:var(--muted)">Chưa bắt đầu</div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn" onclick="onStart()">Bắt đầu</button>
+          <button class="btn ghost" onclick="onShuffle()">Xóa</button>
+        </div>
+      </div>
+
+      <!-- PLAY SCREEN (full width) -->
+      <div id="screen-play" class="screen card">
+        <div class="play-card">
+          <div class="player-box">
+            <div>
+              <div class="small">Lượt của</div>
+              <div class="player-name" id="playerName">—</div>
+            </div>
+            <div class="small">Người chơi: <strong id="metaPlayers">0</strong></div>
+          </div>
+
+          <div class="word-box">
+            <div id="playWord" class="word-text">—</div>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:center">
+            <!-- only one visible at a time -->
+            <button id="btnView" class="btn" onclick="onView()" style="display:inline-block">Xem</button>
+            <button id="btnNext" class="btn secondary" onclick="onNextPlayer()" style="display:none">Tiếp tục</button>
+
+            <div style="flex:1"></div>
+            <div class="small" id="playHint">Round</div>
+            <button class="btn ghost" onclick="onCancelToSetup()">Hủy & về nhập</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ROUND END SCREEN -->
+      <div id="screen-end" class="screen card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div>
+            <div style="font-weight:700">Kết thúc vòng</div>
+            <div class="small">Từ vòng này chỉ bị gạch khi bạn nhấn Vòng tiếp theo</div>
+          </div>
+          <div class="small">Đã dùng: <span id="usedCount">0</span></div>
+        </div>
+
+        <!-- END list now grid 3 columns -->
+        <div id="endWordList" class="word-list"></div>
+
+        <div class="controls" style="margin-top:12px">
+          <button class="btn" onclick="onRestart()">Bắt đầu lại</button>
+          <button class="btn secondary" onclick="onProceed()">Vòng tiếp theo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* Logic (unchanged behavior) */
+let words = [];
+let players = [];
+let spies = new Set();
+let currentPlayerIndex = 0;
+let currentWord = '';
+let currentWordIndex = -1;
+let usedIndices = new Set();
+let lastPlayedIndex = -1;
+
+/* screen helper */
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById(id);
+  if (el) el.classList.add('active');
+}
+
+/* refs */
+const countWordsEl = document.getElementById('countWords');
+const countPlayersEl = document.getElementById('countPlayers');
+const endListEl = document.getElementById('endWordList');
+const usedCountEl = document.getElementById('usedCount');
+
+/* counters */
+function updateCounters(){
+  countWordsEl.textContent = parseTextarea('wordInput').length;
+  countPlayersEl.textContent = parseTextarea('players').length;
+}
+document.getElementById('wordInput').addEventListener('input', updateCounters);
+document.getElementById('players').addEventListener('input', updateCounters);
+
+/* parse helper */
+function parseTextarea(id){
+  return document.getElementById(id).value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+}
+
+/* render end list (grid) */
+function renderEndList(){
+  const arr = (words && words.length) ? words : parseTextarea('wordInput');
+  endListEl.innerHTML = '';
+  arr.forEach((w,i)=>{
+    const sp = document.createElement('span');
+    sp.textContent = w;
+    if (usedIndices.has(i)) sp.classList.add('played');
+    endListEl.appendChild(sp);
+  });
+  usedCountEl.textContent = usedIndices.size;
+}
+
+/* start */
+function onStart(){
+  words = parseTextarea('wordInput');
+  players = parseTextarea('players');
+  const spyCount = parseInt(document.getElementById('spyCount').value) || 0;
+
+  if (!words.length){ alert('Vui lòng nhập danh sách từ'); return; }
+  if (players.length < 2){ alert('Cần ít nhất 2 người chơi'); return; }
+  if (spyCount >= players.length){ alert('Số gián điệp phải nhỏ hơn số người chơi'); return; }
+
+  usedIndices = new Set(); lastPlayedIndex = -1;
+  if (!pickNewWord()){ alert('Không có từ để bắt đầu'); return; }
+  currentPlayerIndex = 0;
+  document.getElementById('metaPlayers').textContent = players.length;
+  document.getElementById('statusSmall').textContent = 'Đang chơi';
+  renderEndList();
+  showScreen('screen-play');
+  updatePlayView();
+}
+
+/* shuffle (keeps textarea content) */
+function onShuffle(){
+  const arr = parseTextarea('wordInput');
+  for (let i = arr.length-1; i>0; i--){
+    const j = Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  document.getElementById('wordInput').value = arr.join('\n');
+  updateCounters();
+  renderEndList();
+  alert('Đã xáo danh sách');
+}
+
+/* pick new word & spies */
+function pickNewWord(){
+  const candidates = words.map((w,i)=>i).filter(i=>!usedIndices.has(i));
+  if (candidates.length === 0) return false;
+  const idx = candidates[Math.floor(Math.random()*candidates.length)];
+  currentWordIndex = idx; currentWord = words[idx];
+  const spyCount = parseInt(document.getElementById('spyCount').value) || 0;
+  spies = new Set(); while (spies.size < spyCount) spies.add(Math.floor(Math.random()*players.length));
+  console.log('Picked', currentWordIndex, currentWord, 'spies', Array.from(spies));
+  return true;
+}
+
+/* play view */
+function updatePlayView(){
+  document.getElementById('playerName').textContent = players[currentPlayerIndex] || '—';
+  const el = document.getElementById('playWord');
+  el.textContent = '—';
+  el.classList.remove('revealed');
+  // show only view button
+  document.getElementById('btnView').style.display = 'inline-block';
+  document.getElementById('btnNext').style.display = 'none';
+  document.getElementById('btnView').disabled = false;
+  document.getElementById('playHint').textContent = `Round ${usedIndices.size + 1}`;
+}
+
+function onView(){
+  const isSpy = spies.has(currentPlayerIndex);
+  const el = document.getElementById('playWord');
+  el.innerHTML = isSpy ? '<span class="spy">GIÁN ĐIỆP</span>' : currentWord;
+  void el.offsetWidth;
+  el.classList.add('revealed');
+  // hide view, show next
+  document.getElementById('btnView').style.display = 'none';
+  document.getElementById('btnNext').style.display = 'inline-block';
+  document.getElementById('btnNext').focus();
+}
+
+function onNextPlayer(){
+  currentPlayerIndex++;
+  if (currentPlayerIndex >= players.length){
+    lastPlayedIndex = currentWordIndex;
+    renderEndList();
+    showScreen('screen-end');
+    document.getElementById('statusSmall').textContent = 'Kết thúc vòng';
+    console.log('Round finished. lastPlayedIndex=', lastPlayedIndex);
+    return;
+  }
+  updatePlayView();
+}
+
+/* proceed to next round */
+function onProceed(){
+  if (lastPlayedIndex >= 0) usedIndices.add(lastPlayedIndex);
+  if (!pickNewWord()){
+    renderEndList();
+    alert('Không còn từ để chơi. Bạn có thể Bắt đầu lại từ đầu.');
+    return;
+  }
+  lastPlayedIndex = -1;
+  currentPlayerIndex = 0;
+  renderEndList();
+  showScreen('screen-play');
+  updatePlayView();
+  document.getElementById('statusSmall').textContent = 'Đang chơi';
+}
+
+/* restart to setup (keep textareas) */
+function onRestart(){
+  if (!confirm('Trở về màn nhập? Dữ liệu trong textbox sẽ được giữ.')) return;
+  usedIndices = new Set(); lastPlayedIndex = -1; currentWordIndex = -1; currentWord=''; spies = new Set(); currentPlayerIndex = 0;
+  document.getElementById('statusSmall').textContent = 'Chưa bắt đầu';
+  renderEndList();
+  showScreen('screen-setup');
+}
+
+/* cancel during play */
+function onCancelToSetup(){
+  if (!confirm('Hủy trò chơi và về màn nhập?')) return;
+  usedIndices = new Set(); lastPlayedIndex = -1; currentWordIndex = -1; spies = new Set();
+  document.getElementById('statusSmall').textContent = 'Chưa bắt đầu';
+  renderEndList();
+  showScreen('screen-setup');
+}
+
+/* init */
+(function init(){
+  updateCounters();
+  renderEndList();
+  showScreen('screen-setup');
+  // initial button states
+  document.getElementById('btnView').style.display = 'inline-block';
+  document.getElementById('btnNext').style.display = 'none';
+})();
+</script>
+</body>
+</html>
